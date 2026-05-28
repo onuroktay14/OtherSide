@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>mIRC - [#OtherSide]</title>
+
+<!-- ================================================================== -->
+<!--  #OtherSide  -  mIRC tarzı IRC sohbet odası                         -->
+<!--  GitHub Pages üzerinde çalışır. Gerçek zamanlı mesajlaşma için      -->
+<!--  Firebase Realtime Database kullanır.                               -->
+<!--                                                                     -->
+<!--  KURULUM:  Aşağıdaki  firebaseConfig  bloğunu kendi Firebase        -->
+<!--  projenin değerleriyle DEĞİŞTİR. (Detaylar README.md içinde.)       -->
+<!-- ================================================================== -->
+
+<style>
+  :root{
+    --face:#c0c0c0;        /* silver */
+    --hi:#ffffff;
+    --light:#dfdfdf;
+    --shadow:#808080;
+    --dk:#000000;
+    --title1:#000080;      /* aktif pencere mavisi */
+    --title2:#1084d0;
+    --white:#ffffff;
+    --sel:#000080;
+    --seltext:#ffffff;
+    --mono:"Lucida Console","DejaVu Sans Mono","Consolas","Courier New",monospace;
+    --ui:"Tahoma","MS Sans Serif","Segoe UI","Geneva",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:#008080;            /* klasik teal masaüstü */
+    font-family:var(--ui);
+    font-size:11px;
+    color:#000;
+    overflow:hidden;
+    -webkit-font-smoothing:none;
+  }
+
+  /* ---- 98 bevel yardımcıları ---- */
+  .raised{box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--hi),
+                       inset -2px -2px var(--shadow), inset 2px 2px var(--light);}
+  .sunken{box-shadow: inset -1px -1px var(--hi), inset 1px 1px var(--shadow),
+                       inset -2px -2px var(--light), inset 2px 2px var(--dk);}
+  .thin-sunken{box-shadow: inset -1px -1px var(--hi), inset 1px 1px var(--shadow);}
+
+  /* ---- ana pencere ---- */
+  #app{
+    position:absolute; inset:14px;
+    display:flex; flex-direction:column;
+    background:var(--face);
+  }
+  @media(max-width:640px){ #app{inset:0} body{font-size:12px} }
+
+  .titlebar{
+    height:22px; display:flex; align-items:center;
+    padding:0 2px 0 3px; margin:2px;
+    background:linear-gradient(90deg,var(--title1),var(--title2));
+    color:#fff; font-weight:bold; user-select:none;
+  }
+  .titlebar .ico{width:14px;height:14px;margin-right:4px;flex:0 0 auto}
+  .titlebar .ttl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .winbtns{display:flex;gap:2px}
+  .winbtn{
+    width:16px;height:14px;background:var(--face);
+    display:flex;align-items:center;justify-content:center;
+    font-family:"Marlett",var(--ui);font-size:9px;font-weight:bold;color:#000;
+    cursor:default;
+  }
+  .winbtn span{transform:translateY(-1px)}
+
+  /* ---- menü bar ---- */
+  .menubar{display:flex;padding:1px 2px;user-select:none}
+  .menubar .m{padding:2px 7px;cursor:default}
+  .menubar .m:hover{background:var(--sel);color:#fff}
+
+  /* ---- toolbar ---- */
+  .toolbar{
+    display:flex;align-items:center;gap:2px;
+    padding:3px;margin:0 2px;
+  }
+  .tb{
+    width:23px;height:22px;background:var(--face);
+    display:flex;align-items:center;justify-content:center;cursor:default;
+  }
+  .tb:active{box-shadow: inset 1px 1px var(--dk), inset -1px -1px var(--hi),
+                         inset 2px 2px var(--shadow), inset -2px -2px var(--light);}
+  .tb svg{display:block}
+  .tb-sep{width:2px;height:20px;margin:0 3px;
+          box-shadow: inset 1px 0 var(--shadow), inset 2px 0 var(--hi);}
+
+  /* ---- kanal alt-penceresi ---- */
+  .channel{
+    flex:1; margin:2px; display:flex; flex-direction:column;
+    background:var(--face); min-height:0;
+  }
+  .chan-title{
+    height:20px;display:flex;align-items:center;padding:0 4px;margin:2px;
+    background:linear-gradient(90deg,var(--title1),var(--title2));
+    color:#fff;font-weight:bold;user-select:none;
+  }
+  .chan-title .cnt{font-weight:normal;opacity:.85;margin-left:8px;font-size:10px}
+
+  .topic{
+    margin:0 2px 2px;padding:2px 4px;background:#fff;
+    font-family:var(--mono);font-size:12px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;
+  }
+
+  .chan-body{flex:1;display:flex;min-height:0;margin:0 2px}
+
+  .chat{
+    flex:1;background:#fff;overflow-y:auto;overflow-x:hidden;
+    font-family:var(--mono);font-size:13px;line-height:1.45;
+    padding:2px 5px;word-wrap:break-word;
+  }
+  .chat .line{white-space:pre-wrap;word-break:break-word}
+  .ts{color:#7a7a7a}
+  .nk{font-weight:bold}
+  .arrow{color:#000}
+  .txt{color:#000}
+  .sys{color:#006a00}        /* join / now talking */
+  .sys.part{color:#7a0000}   /* part / quit */
+  .sys.nickc{color:#006a6a}  /* nick değişimi */
+  .sys.info{color:#00007f}   /* topic / bilgi */
+  .sys.err{color:#b00000}
+  .act{color:#8a008a}        /* /me */
+  .chat a{color:#0000c0}
+  .chat a:visited{color:#551a8b}
+
+  /* nicklist */
+  .nicklist{
+    width:140px;flex:0 0 auto;margin-left:3px;background:#fff;
+    overflow-y:auto;font-family:var(--mono);font-size:13px;
+    padding:2px 0;
+  }
+  @media(max-width:640px){ .nicklist{width:104px} }
+  .nick-row{padding:0 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
+  .nick-row .op{color:#007a00;font-weight:bold}
+  .nick-row.me{font-weight:bold}
+  .nick-row:hover{background:var(--sel);color:#fff}
+
+  /* input satırı */
+  .inputbar{display:flex;margin:2px;gap:3px;align-items:stretch}
+  .myname{
+    background:var(--face);padding:3px 7px;font-family:var(--ui);font-size:11px;
+    display:flex;align-items:center;max-width:130px;white-space:nowrap;overflow:hidden;
+  }
+  .myname b{font-weight:bold}
+  #msg{
+    flex:1;border:0;background:#fff;font-family:var(--mono);font-size:13px;
+    padding:3px 5px;outline:none;
+  }
+
+  /* status bar */
+  .statusbar{display:flex;gap:2px;margin:2px;height:18px}
+  .sb{background:var(--face);padding:1px 6px;display:flex;align-items:center;
+      font-size:10px;white-space:nowrap;overflow:hidden}
+  .sb.grow{flex:1}
+  .sb .dot{width:7px;height:7px;border-radius:50%;margin-right:5px;background:#c00}
+  .sb .dot.on{background:#0a0}
+
+  /* connect dialog */
+  .overlay{position:absolute;inset:0;background:rgba(0,0,0,.25);
+           display:flex;align-items:center;justify-content:center;z-index:50}
+  .dialog{width:330px;max-width:92vw;background:var(--face)}
+  .dialog .titlebar{margin:3px}
+  .dialog .body{padding:14px 14px 12px}
+  .dialog p{margin:0 0 10px;font-size:11px;line-height:1.5}
+  .dialog label{display:block;font-size:11px;margin-bottom:5px}
+  .dialog input{
+    width:100%;border:0;background:#fff;padding:5px 6px;
+    font-family:var(--mono);font-size:14px;outline:none;margin-bottom:4px;
+  }
+  .dialog .hint{font-size:10px;color:#555;min-height:13px;margin-bottom:10px}
+  .dialog .hint.err{color:#b00000}
+  .row-btns{display:flex;justify-content:flex-end;gap:6px}
+  .btn{
+    background:var(--face);min-width:74px;padding:5px 10px;
+    font-family:var(--ui);font-size:11px;cursor:default;
+  }
+  .btn:active{box-shadow: inset 1px 1px var(--dk), inset -1px -1px var(--hi),
+                          inset 2px 2px var(--shadow), inset -2px -2px var(--light);}
+  .btn.def{font-weight:bold}
+
+  /* scrollbar (98 görünümü, webkit) */
+  ::-webkit-scrollbar{width:16px;height:16px;background:var(--face)}
+  ::-webkit-scrollbar-thumb{background:var(--face);
+     box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--hi),
+                 inset -2px -2px var(--shadow), inset 2px 2px var(--light);}
+  ::-webkit-scrollbar-button{display:block;height:16px;background:var(--face);
+     box-shadow: inset -1px -1px var(--dk), inset 1px 1px var(--hi),
+                 inset -2px -2px var(--shadow), inset 2px 2px var(--light);}
+  ::-webkit-scrollbar-corner{background:var(--face)}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- ana titlebar -->
+  <div class="titlebar">
+    <svg class="ico" viewBox="0 0 16 16"><rect width="16" height="16" fill="#fff" rx="2"/><text x="8" y="12" font-size="11" font-family="serif" font-weight="bold" text-anchor="middle" fill="#c00">m</text></svg>
+    <span class="ttl">mIRC - [#OtherSide]</span>
+    <div class="winbtns">
+      <div class="winbtn raised"><span>_</span></div>
+      <div class="winbtn raised"><span>□</span></div>
+      <div class="winbtn raised" id="winClose"><span>×</span></div>
+    </div>
+  </div>
+
+  <!-- menü -->
+  <div class="menubar">
+    <div class="m">File</div>
+    <div class="m">View</div>
+    <div class="m">Tools</div>
+    <div class="m" id="mCommands">Commands</div>
+    <div class="m">Window</div>
+    <div class="m" id="mHelp">Help</div>
+  </div>
+
+  <!-- toolbar -->
+  <div class="toolbar raised" style="margin-top:0">
+    <div class="tb raised" id="tbConnect" title="Connect">
+      <svg width="14" height="14" viewBox="0 0 14 14"><path d="M8 0 2 8h4l-2 6 8-9H8z" fill="#f0c000" stroke="#806000" stroke-width=".5"/></svg>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb raised" title="Channels Folder">
+      <svg width="14" height="11" viewBox="0 0 14 11"><path d="M0 1h5l1.5 1.5H14V10H0z" fill="#f7d24b" stroke="#9a7600" stroke-width=".6"/></svg>
+    </div>
+    <div class="tb raised" title="Options">
+      <svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="3" fill="none" stroke="#444" stroke-width="1.4"/><path d="M6.5 0v2M6.5 11v2M0 6.5h2M11 6.5h2M2 2l1.5 1.5M9.5 9.5L11 11M11 2L9.5 3.5M3.5 9.5L2 11" stroke="#444" stroke-width="1.2"/></svg>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb raised" id="tbClear" title="Clear (/clear)">
+      <svg width="14" height="12" viewBox="0 0 14 12"><rect x="1" y="1" width="12" height="10" fill="#fff" stroke="#666"/><path d="M3 4h8M3 6h8M3 8h5" stroke="#c00" stroke-width="1"/></svg>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="tb raised" id="tbAbout" title="About">
+      <svg width="13" height="13" viewBox="0 0 13 13"><circle cx="6.5" cy="6.5" r="6" fill="#fff" stroke="#000080" stroke-width="1.2"/><text x="6.5" y="10" font-size="9" font-family="serif" font-weight="bold" text-anchor="middle" fill="#000080">i</text></svg>
+    </div>
+  </div>
+
+  <!-- kanal penceresi -->
+  <div class="channel raised">
+    <div class="chan-title">
+      <span>#OtherSide</span>
+      <span class="cnt" id="modeFlags">[+nt]</span>
+      <span class="cnt" id="userCount"></span>
+    </div>
+    <div class="topic sunken" id="topicBar">#OtherSide</div>
+    <div class="chan-body">
+      <div class="chat sunken" id="chat"></div>
+      <div class="nicklist sunken" id="nicklist"></div>
+    </div>
+    <div class="inputbar">
+      <div class="myname sunken"><b id="myNick">—</b></div>
+      <input id="msg" class="sunken" autocomplete="off" spellcheck="false"
+             placeholder="bağlanmak için bekle..." disabled>
+    </div>
+  </div>
+
+  <!-- status bar -->
+  <div class="statusbar">
+    <div class="sb grow"><span class="dot" id="connDot"></span><span id="status">Bağlanılıyor...</span></div>
+    <div class="sb" id="lagPanel">#OtherSide</div>
+    <div class="sb" id="clock">--:--</div>
+  </div>
+</div>
+
+<!-- ============ CONNECT DIALOG ============ -->
+<div class="overlay" id="overlay">
+  <div class="dialog raised">
+    <div class="titlebar">
+      <span class="ttl">OtherSide'a Bağlan</span>
+      <div class="winbtns"><div class="winbtn raised"><span>×</span></div></div>
+    </div>
+    <div class="body">
+      <p>Eski IRC günlerine hoş geldin. <b>#OtherSide</b> kanalına girmek için bir takma ad (nick) seç.</p>
+      <label for="nickIn">Nickname:</label>
+      <input id="nickIn" class="sunken" maxlength="20" autocomplete="off"
+             spellcheck="false" placeholder="OnurO">
+      <div class="hint" id="nickHint">Harf, rakam ve _ [ ] - kullanılabilir.</div>
+      <div class="row-btns">
+        <button class="btn def raised" id="connectBtn">Bağlan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ FIREBASE ============ -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+
+<script>
+/* ==================================================================== *
+ *  1) FIREBASE AYARLARI  --  KENDİ DEĞERLERİNLE DEĞİŞTİR               *
+ *     (console.firebase.google.com → Project settings → Web app)       *
+ * ==================================================================== */
+const firebaseConfig = {
+  apiKey:            "AIzaSyDDUb0sDvGshmvK9-OMdyg9iSfR0BmrTCM",
+  authDomain:        "otherside-chat.firebaseapp.com",
+  databaseURL:       "https://otherside-chat-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:         "otherside-chat",
+  storageBucket:     "otherside-chat.firebasestorage.app",
+  messagingSenderId: "543868163257",
+  appId:             "1:543868163257:web:d4774c8fde633dcafeb768"
+};
+
+const ROOM      = "OtherSide";
+const BASE      = "rooms/" + ROOM;
+const HISTORY   = 150;            // başlangıçta yüklenecek son mesaj sayısı
+const CONFIGURED = !/BURAYA/.test(firebaseConfig.databaseURL || "BURAYA");
+
+/* ==================================================================== */
+
+const $  = s => document.querySelector(s);
+const chat      = $("#chat");
+const nicklist  = $("#nicklist");
+const msgIn     = $("#msg");
+const overlay   = $("#overlay");
+const nickIn    = $("#nickIn");
+const nickHint  = $("#nickHint");
+
+let db, usersRef, msgsRef, topicRef;
+let myNick = "", myUid = "", myUserRef = null, quitMsgRef = null;
+let connected = false;
+let onlineUsers = {};               // uid -> nick
+const history = []; let histIdx = -1;   // input geçmişi
+
+/* ---------- yardımcılar ---------- */
+const esc = s => String(s).replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function linkify(safe){
+  return safe.replace(/(https?:\/\/[^\s]+)/g,
+    u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
+}
+
+const NICK_COLORS = ["#00007f","#007f00","#7f0000","#7f007f","#007f7f",
+                     "#7f5f00","#c05000","#0000d0","#a00000","#008000",
+                     "#a000a0","#404040","#005f8f","#7f3f00"];
+function nickColor(n){
+  let h=0; for(let i=0;i<n.length;i++) h=(h*31+n.charCodeAt(i))>>>0;
+  return NICK_COLORS[h % NICK_COLORS.length];
+}
+
+function ts(d){
+  d = d ? new Date(d) : new Date();
+  const p = x => String(x).padStart(2,"0");
+  return `[${p(d.getHours())}:${p(d.getMinutes())}]`;
+}
+
+function atBottom(){ return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 30; }
+function scrollDown(){ chat.scrollTop = chat.scrollHeight; }
+
+/* ---------- ekrana satır basma ---------- */
+function addLine(html, cls){
+  const stick = atBottom();
+  const div = document.createElement("div");
+  div.className = "line" + (cls ? " " + cls : "");
+  div.innerHTML = html;
+  chat.appendChild(div);
+  if (stick) scrollDown();
+}
+
+function sysLine(text, kind){            // * sistem mesajı
+  addLine(`<span class="ts">${ts()}</span> ${esc(text)}`, "sys " + (kind||""));
+}
+function chatLine(nick, text, when){
+  const c = nickColor(nick);
+  addLine(`<span class="ts">${ts(when)}</span> `+
+          `<span class="arrow">&lt;</span>`+
+          `<span class="nk" style="color:${c}">${esc(nick)}</span>`+
+          `<span class="arrow">&gt; </span>`+
+          `<span class="txt">${linkify(esc(text))}</span>`);
+  beepIfHidden();
+}
+function actionLine(nick, text, when){
+  addLine(`<span class="ts">${ts(when)}</span> * `+
+          `<span class="nk" style="color:${nickColor(nick)}">${esc(nick)}</span> `+
+          `<span class="txt">${linkify(esc(text))}</span>`, "act");
+  beepIfHidden();
+}
+
+/* ---------- nicklist ---------- */
+function renderNicks(){
+  const names = Object.values(onlineUsers);
+  names.sort((a,b)=>a.toLowerCase().localeCompare(b.toLowerCase(),"tr"));
+  nicklist.innerHTML = names.map(n=>{
+    const me = n===myNick ? " me":"";
+    return `<div class="nick-row${me}">${esc(n)}</div>`;
+  }).join("");
+  $("#userCount").textContent = "(" + names.length + ")";
+}
+
+/* ---------- ses (pencere arka plandayken kısa bip) ---------- */
+let actx;
+function beepIfHidden(){
+  if(!document.hidden) return;
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.connect(g); g.connect(actx.destination);
+    o.type="square"; o.frequency.value=880;
+    g.gain.setValueAtTime(.04, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime+.12);
+    o.start(); o.stop(actx.currentTime+.12);
+  }catch(e){}
+  unread++; updateTitle();
+}
+let unread=0;
+function updateTitle(){
+  document.title = (unread>0 ? `(${unread}) `:"") + "mIRC - [#OtherSide]";
+}
+window.addEventListener("focus", ()=>{ unread=0; updateTitle(); });
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){unread=0;updateTitle();} });
+
+/* ---------- saat & status ---------- */
+function setStatus(t, ok){
+  $("#status").textContent = t;
+  $("#connDot").classList.toggle("on", !!ok);
+}
+setInterval(()=>{ const d=new Date(),p=x=>String(x).padStart(2,"0");
+  $("#clock").textContent=`${p(d.getHours())}:${p(d.getMinutes())}`; },1000);
+
+/* ==================================================================== *
+ *  BAĞLANMA AKIŞI                                                       *
+ * ==================================================================== */
+const NICK_RE = /^[A-Za-z\u00c0-\u017f][\w\-\[\]\{\}\^`|]{0,19}$/;
+
+function validNick(n){ return NICK_RE.test(n); }
+
+function openDialog(){
+  overlay.style.display="flex";
+  setTimeout(()=>nickIn.focus(),50);
+}
+function tryConnect(){
+  const n = nickIn.value.trim();
+  if(!validNick(n)){
+    nickHint.textContent = "Geçersiz nick. Harfle başlamalı (max 20 karakter).";
+    nickHint.classList.add("err"); nickIn.focus(); return;
+  }
+  if(Object.values(onlineUsers).some(u=>u.toLowerCase()===n.toLowerCase())){
+    nickHint.textContent = "Bu nick şu an kullanımda. Başka bir tane dene.";
+    nickHint.classList.add("err"); nickIn.focus(); return;
+  }
+  overlay.style.display="none";
+  join(n);
+}
+
+connectBtnInit();
+function connectBtnInit(){
+  $("#connectBtn").addEventListener("click", tryConnect);
+  nickIn.addEventListener("keydown", e=>{ if(e.key==="Enter") tryConnect(); });
+  document.querySelectorAll(".overlay .winbtn, .winbtns #winClose, #winClose")
+    .forEach(()=>{});
+}
+
+/* ---------- gerçek IRC katılımı ---------- */
+function join(nick){
+  myNick = nick;
+  $("#myNick").textContent = nick;
+
+  // bağlanma sekansı (yalnızca yerel)
+  sysLine("Connecting to OtherSide...", "info");
+
+  myUserRef = usersRef.push();
+  myUid = myUserRef.key;
+  myUserRef.set({ nick, ts: firebase.database.ServerValue.TIMESTAMP });
+  myUserRef.onDisconnect().remove();
+
+  // bağlantı koptuğunda otomatik "quit" mesajı (sunucu tarafında kuyruğa alınır)
+  quitMsgRef = msgsRef.push();
+  quitMsgRef.onDisconnect().set(
+    { type:"quit", uid:myUid, nick, ts: firebase.database.ServerValue.TIMESTAMP });
+
+  // diğerlerinin göreceği join mesajı
+  msgsRef.push({ type:"join", uid:myUid, nick,
+                 ts: firebase.database.ServerValue.TIMESTAMP });
+
+  sysLine(`Now talking in #${ROOM}`, "info");
+
+  connected = true;
+  msgIn.disabled = false;
+  msgIn.placeholder = "";
+  msgIn.focus();
+  setStatus(`#${ROOM} olarak bağlandın: ${nick}`, true);
+}
+
+/* ---------- nick değiştir ---------- */
+function changeNick(newNick){
+  if(!validNick(newNick)){ sysLine("/nick: geçersiz takma ad", "err"); return; }
+  if(newNick===myNick) return;
+  if(Object.values(onlineUsers).some(u=>u.toLowerCase()===newNick.toLowerCase())){
+    sysLine(`/nick: '${newNick}' kullanımda`, "err"); return;
+  }
+  const old = myNick;
+  myNick = newNick;
+  $("#myNick").textContent = newNick;
+  myUserRef.update({ nick:newNick });
+  quitMsgRef.onDisconnect().set(
+    { type:"quit", uid:myUid, nick:newNick,
+      ts: firebase.database.ServerValue.TIMESTAMP });
+  msgsRef.push({ type:"nick", uid:myUid, old, nick:newNick,
+                 ts: firebase.database.ServerValue.TIMESTAMP });
+}
+
+/* ---------- /quit ---------- */
+function quit(reason){
+  if(!connected) return;
+  connected=false;
+  try{ myUserRef.onDisconnect().cancel(); myUserRef.remove(); }catch(e){}
+  try{ quitMsgRef.onDisconnect().cancel(); }catch(e){}
+  msgsRef.push({ type:"quit", uid:myUid, nick:myNick, reason:reason||"",
+                 ts: firebase.database.ServerValue.TIMESTAMP });
+  msgIn.disabled = true;
+  setStatus("Bağlantı kapatıldı.", false);
+  sysLine(`Disconnected (${reason||"Leaving"})`, "part");
+  setTimeout(()=>location.reload(), 600);
+}
+
+/* ==================================================================== *
+ *  KOMUT / MESAJ GÖNDERME                                               *
+ * ==================================================================== */
+function handleInput(raw){
+  const line = raw.replace(/\s+$/,"");
+  if(!line) return;
+  history.push(line); if(history.length>80) history.shift(); histIdx = history.length;
+
+  if(line[0] === "/"){
+    const sp = line.indexOf(" ");
+    const cmd = (sp<0 ? line.slice(1) : line.slice(1,sp)).toLowerCase();
+    const arg = sp<0 ? "" : line.slice(sp+1);
+    switch(cmd){
+      case "clear": case "cls": case "clearall":
+        chat.innerHTML=""; break;
+      case "me":
+        if(!arg.trim()){ sysLine("/me <hareket>", "err"); break; }
+        actionLine(myNick, arg);           // yerel anında
+        msgsRef.push({ type:"action", uid:myUid, nick:myNick, text:arg,
+                       ts: firebase.database.ServerValue.TIMESTAMP });
+        break;
+      case "nick":
+        if(!arg.trim()){ sysLine("/nick <yeni-isim>", "err"); break; }
+        changeNick(arg.trim()); break;
+      case "topic":
+        if(!arg.trim()){ sysLine("/topic <metin>", "err"); break; }
+        topicRef.set({ text:arg, by:myNick,
+                       ts: firebase.database.ServerValue.TIMESTAMP });
+        msgsRef.push({ type:"topicchg", uid:myUid, nick:myNick, text:arg,
+                       ts: firebase.database.ServerValue.TIMESTAMP });
+        break;
+      case "quit": case "disconnect": case "exit":
+        quit(arg.trim()); break;
+      case "help":
+        sysLine("Komutlar: /clear  /me <hareket>  /nick <isim>  /topic <metin>  /quit [sebep]","info");
+        break;
+      default:
+        sysLine(`/${cmd} Unknown command`, "err");
+    }
+    return;
+  }
+
+  // normal mesaj
+  chatLine(myNick, line);                  // yerel anında göster
+  msgsRef.push({ type:"msg", uid:myUid, nick:myNick, text:line,
+                 ts: firebase.database.ServerValue.TIMESTAMP });
+}
+
+/* tab ile nick tamamlama + input geçmişi */
+msgIn.addEventListener("keydown", e=>{
+  if(e.key==="Enter"){
+    handleInput(msgIn.value); msgIn.value=""; e.preventDefault();
+  } else if(e.key==="ArrowUp"){
+    if(histIdx>0){ histIdx--; msgIn.value=history[histIdx]||""; }
+    e.preventDefault();
+  } else if(e.key==="ArrowDown"){
+    if(histIdx<history.length-1){ histIdx++; msgIn.value=history[histIdx]||""; }
+    else { histIdx=history.length; msgIn.value=""; }
+    e.preventDefault();
+  } else if(e.key==="Tab"){
+    e.preventDefault();
+    const v=msgIn.value, m=v.match(/(\S+)$/);
+    if(!m) return;
+    const part=m[1].toLowerCase();
+    const hit=Object.values(onlineUsers)
+      .find(n=>n.toLowerCase().startsWith(part) && n.toLowerCase()!==part);
+    if(hit){
+      const before=v.slice(0,v.length-m[1].length);
+      msgIn.value = before + hit + (before===""?": ":" ");
+    }
+  }
+});
+
+/* ==================================================================== *
+ *  FIREBASE DİNLEYİCİLERİ                                               *
+ * ==================================================================== */
+function renderMsg(m){
+  if(!m) return;
+  switch(m.type){
+    case "msg":     if(m.uid===myUid) return; chatLine(m.nick, m.text, m.ts); break;
+    case "action":  if(m.uid===myUid) return; actionLine(m.nick, m.text, m.ts); break;
+    case "join":    if(m.uid===myUid) return;
+                    sysLine(`${m.nick} (${m.nick}@otherside) has joined #${ROOM}`); break;
+    case "quit":    if(m.uid===myUid) return;
+                    sysLine(`${m.nick} has quit IRC` + (m.reason?` (${m.reason})`:""), "part"); break;
+    case "nick":    if(m.uid===myUid) return;
+                    sysLine(`${m.old} is now known as ${m.nick}`, "nickc"); break;
+    case "topicchg":if(m.uid===myUid) return;
+                    sysLine(`${m.nick} changes topic to '${m.text}'`, "info"); break;
+  }
+}
+
+function startFirebase(){
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.database();
+  usersRef = db.ref(BASE + "/users");
+  msgsRef  = db.ref(BASE + "/messages");
+  topicRef = db.ref(BASE + "/topic");
+
+  // bağlantı durumu
+  db.ref(".info/connected").on("value", s=>{
+    const ok = s.val()===true;
+    if(ok) setStatus(connected?`#${ROOM} olarak bağlandın: ${myNick}`:"Sunucuya bağlanıldı.", true);
+    else   setStatus("Bağlantı bekleniyor...", false);
+  });
+
+  // nicklist
+  usersRef.on("value", snap=>{
+    onlineUsers = {};
+    snap.forEach(c=>{ const v=c.val(); if(v&&v.nick) onlineUsers[c.key]=v.nick; });
+    renderNicks();
+  });
+
+  // topic
+  topicRef.on("value", s=>{
+    const t = s.val();
+    const text = (t&&t.text) ? t.text : `#${ROOM} — eski IRC günlerine`;
+    $("#topicBar").textContent = text;
+  });
+
+  // mesaj akışı (yalnızca son HISTORY kayıt)
+  msgsRef.limitToLast(HISTORY).on("child_added", s=> renderMsg(s.val()));
+
+  openDialog();
+}
+
+/* ---------- başlat ---------- */
+if(CONFIGURED){
+  try { startFirebase(); }
+  catch(err){
+    setStatus("Firebase hatası — config'i kontrol et.", false);
+    sysLine("Firebase başlatılamadı: " + err.message, "err");
+  }
+} else {
+  overlay.style.display="none";
+  msgIn.placeholder = "önce Firebase config'ini doldur";
+  setStatus("KURULUM GEREKLİ", false);
+  sysLine("*** #OtherSide kurulumu tamamlanmadı ***","err");
+  sysLine("index.html içindeki  firebaseConfig  bloğunu kendi Firebase","info");
+  sysLine("projenin değerleriyle değiştir. Adımlar için README.md dosyasına bak.","info");
+  sysLine("console.firebase.google.com → Realtime Database oluştur → Web app ekle.","info");
+}
+
+/* ---------- toolbar / menü tıklamaları ---------- */
+$("#tbClear").addEventListener("click", ()=>{ if(connected||!CONFIGURED) chat.innerHTML=""; });
+$("#tbConnect").addEventListener("click", ()=>{ if(!connected && CONFIGURED) openDialog(); });
+$("#mCommands").addEventListener("click", ()=>
+  sysLine("Komutlar: /clear  /me <hareket>  /nick <isim>  /topic <metin>  /quit [sebep]","info"));
+function about(){ alert("#OtherSide  —  mIRC tarzı sohbet odası\n\nEski IRC günlerinin anısına.\nGitHub Pages + Firebase üzerinde çalışır."); }
+$("#tbAbout").addEventListener("click", about);
+$("#mHelp").addEventListener("click", about);
+$("#winClose").addEventListener("click", ()=>{ if(connected) quit("Closing"); });
+
+/* mobilde input'a basınca klavye açılsın */
+chat.addEventListener("click", ()=>{ if(!msgIn.disabled) msgIn.focus(); });
+</script>
+</body>
+</html>
